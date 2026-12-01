@@ -1,20 +1,20 @@
 {
-  "updated": "2026-12-01 16:14",
-  "ok": true,
-  "endpoints": [
-    {
-      "name": "cf 入口",
-      "host": "cf.chrisehsing.ggff.net",
-      "http": "200",
-      "certDays": 87,
-      "state": "ok"
-    },
-    {
-      "name": "node 入口",
-      "host": "node.chrisehsing.ggff.net",
-      "http": "200",
-      "certDays": 84,
-      "state": "ok"
-    }
-  ]
+    "updated":  "2026-12-01 16:14",
+    "ok":  true,
+    "endpoints":  [
+                      {
+                          "name":  "cf 入口",
+                          "host":  "cf.chrisehsing.ggff.net",
+                          "http":  "200",
+                          "certDays":  87,
+                          "state":  "ok"
+                      },
+                      {
+                          "name":  "node 入口",
+                          "host":  "node.chrisehsing.ggff.net",
+                          "http":  "200",
+                          "certDays":  84,
+                          "state":  "ok"
+                      }
+                  ]
 }
