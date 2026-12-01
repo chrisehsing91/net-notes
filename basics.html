@@ -60,6 +60,7 @@
     <a href="#dns">DNS污染与泄露</a>
     <a href="#ipclass">IP类型全景</a>
     <a href="#cfops">CF节点硬规矩</a>
+    <a href="#group">策略组</a>
   </nav>
 
   <section id="five">
@@ -308,8 +309,39 @@
         <tr><td><b>别对免费节点大量打流</b></td><td>测速/压测在别人的免费额度上打流，异常流量曲线会触发滥用警告，甚至封项目</td><td>短时单流对比可以；整晚满速压测是在赌整池连坐</td></tr>
       </table>
       <div class="note">还有一条隐性额度：Workers 免费版按<b>每日请求数</b>计（十万级）。它打满时表现为"节点全挂、面板还在"——所以客户端别设成每小时自动刷新订阅。</div>
+      <div class="note"><b>额度细节（CFPilot 官方口径）</b>：每账号每天 <b>10 万次请求</b>，按 UTC+5 重算；<b>Pages Functions 的请求也计入</b> Workers 免费额度（官方例子：5 万 Pages + 5 万 Workers = 刚好打满）。超了返回 <b>error 1027</b>。部署后默认只下发 20 个 IP + 10 个域名节点，必须自己优选才有意义。更新项目：后台底部点版本号 → 下载最新 Pages 源码 zip → Pages 里"创建部署"上传新包，<b>密码是变量、优选 IP 存 KV，覆盖代码不会清空优选</b>。</div>
       <div class="note"><b>归因顺序</b>（节点集体挂掉时按这个顺序查）：① CF 面板的每日请求数 / 流量异常提示 → ② 是否与同款模板共用默认标识 → ③ 最后才怀疑线路。以前习惯一上来就查线路，其实那是第三步。</div>
       <div class="note">本机现状：域名 <code>cf.chrisehsing.ggff.net</code> 是自定义域，第二条天然规避；订阅能直连更新也是因为这个。</div>
+    </div>
+  </section>
+
+  <section id="group">
+    <h2>十三、策略组：分流真正决定体验的那一半</h2>
+    <div class="card">
+      <div class="note"><b>分工</b>：分流规则负责"这条流量属于谁"，策略组负责"交给哪个节点出去"。规则从上往下匹配，先命中先执行，<code>MATCH</code> 兜底放最后。</div>
+      <table>
+        <tr><th>写法</th><th>含义</th><th>坑</th></tr>
+        <tr><td><code>DOMAIN,www.google.com,PROXY</code></td><td>精确匹配</td><td>去掉 <code>www</code> 就不触发</td></tr>
+        <tr><td><code>DOMAIN-SUFFIX,google.com,PROXY</code></td><td>后缀 / 子域名</td><td>最常用，一个后缀覆盖全部子域</td></tr>
+        <tr><td><code>DOMAIN-KEYWORD,google,PROXY</code></td><td>含关键词即命中</td><td>范围太大，容易误伤</td></tr>
+        <tr><td><code>GEOSITE,youtube,组名</code></td><td>按"服务分类"匹配（谁）</td><td>mihomo 内置，不用自己维护域名表</td></tr>
+        <tr><td><code>GEOIP,CN,DIRECT</code></td><td>按"IP 归属地"匹配（在哪）</td><td>国内流量必须先直连，否则微信抖音全绕路</td></tr>
+        <tr><td><code>RULE-SET,url,组名</code></td><td>引入第三方规则大包</td><td>广告拦截也靠它 + REJECT</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>五种策略组类型</h3>
+      <table>
+        <tr><th>type</th><th>行为</th><th>什么时候用</th></tr>
+        <tr><td><code>select</code></td><td>手动选节点</td><td>要自己控制（本机 VIDEO / MANUAL 就是这型）</td></tr>
+        <tr><td><code>url-test</code></td><td>并发测速，自动选最低延迟</td><td>同地区节点批，追求"秒开"</td></tr>
+        <tr><td><code>fallback</code></td><td>只用第一个，挂了才顺延</td><td>要稳定、别频繁切换</td></tr>
+        <tr><td><code>load-balance</code></td><td>请求分摊到多节点</td><td>大文件下载、单节点限速</td></tr>
+        <tr><td><code>ssid</code></td><td>按 Wi-Fi 名字切配置</td><td>公司 / 家里不同策略</td></tr>
+      </table>
+      <div class="note"><code>url-test</code> 四个参数：测速 URL、<code>timeout</code>（超时判失败）、<code>interval</code>（默认 300 秒）、<span class="num"><b>tolerance</b></span>（容忍度，50ms vs 48ms 这种微小差异不切，避免闪断）。<b>关键纪律：组里只放同一落点的节点</b>，跨落点跳变反而更差、也更容易触发风控验证。</div>
+      <div class="note">广告拦截：<code>RULE-SET 广告规则 → REJECT</code>。但 <code>REJECT</code> 返回 404 会让广告 SDK 无限重试，所以社区改用返回 200 + 一像素 GIF 的 <code>REJECT-IMG</code> 变体。</div>
+      <div class="note">本机改造方向（等测速数据再动）：<b>VIDEO 组由 select 改 url-test + tolerance，且只放同落点节点</b>（只放 CFP-25 系或只放 CFP-162 系），并给国内流量补 <code>GEOIP,CN,DIRECT</code>。</div>
     </div>
   </section>
 
