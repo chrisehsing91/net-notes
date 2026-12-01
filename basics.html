@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>概念速查 · VPS / VPN / 机场 / 代理IP</title>
+<style>
+  :root{
+    --bg:#0e1117; --card:#161b22; --line:#232a33; --fg:#e6edf3; --dim:#9aa7b4;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    padding:20px 16px 64px}
+  .wrap{max-width:760px;margin:0 auto}
+  h1{font-size:22px;margin:8px 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+  nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+  nav a{color:var(--accent);text-decoration:none;font-size:13px;
+    border:1px solid var(--line);background:var(--card);padding:6px 10px;border-radius:8px}
+  section{margin:26px 0}
+  h2{font-size:17px;margin:0 0 10px;padding-left:10px;border-left:3px solid var(--accent)}
+  h3{font-size:15px;margin:14px 0 6px;color:var(--dim)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+  code{background:#0b0f14;border:1px solid var(--line);border-radius:6px;
+    padding:2px 6px;font-size:13px;font-family:ui-monospace,Consolas,monospace;
+    word-break:break-all}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+  th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+  th{color:var(--dim);font-weight:500;font-size:13px}
+  td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid}
+  .t-ok{color:var(--ok);border-color:#1f4d2e;background:#12261a}
+  .t-warn{color:var(--warn);border-color:#4a3a12;background:#261f0d}
+  .t-bad{color:var(--bad);border-color:#5c1f1c;background:#26110f}
+  ul,ol{padding-left:22px;margin:8px 0}
+  li{margin:5px 0}
+  .note{color:var(--dim);font-size:13px;margin-top:8px}
+  footer{margin-top:40px;color:var(--dim);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>概念速查</h1>
+  <div class="sub">VPS / VPN / 机场 / 代理IP / 协议 / 线路 · 手机可读版 · 更新于 2026-12-01</div>
+
+  <nav>
+    <a href="./index.html">← 网络手册</a>
+    <a href="#five">五个词</a>
+    <a href="#route">技术路线</a>
+    <a href="#glossary">术语表</a>
+    <a href="#line">线路对照</a>
+    <a href="#cost">VPS七道坎</a>
+    <a href="#pick">选机场清单</a>
+    <a href="#judge">三句话决策</a>
+  </nav>
+
+  <section id="five">
+    <h2>一、五个词，一句话分清</h2>
+    <div class="card">
+      <table>
+        <tr><th>词</th><th>比喻</th><th>本质</th><th>你付的是什么</th></tr>
+        <tr><td><b>VPN</b></td><td>全程押运的装甲车</td><td>设备到服务器之间的加密隧道，默认全流量接管</td><td>一个账号 + 一个客户端</td></tr>
+        <tr><td><b>机场</b></td><td>拼车 + 伪装成普通网页</td><td>「节点订阅」打包服务，行业黑话，不是技术名词</td><td>一条订阅链接 + 一堆共享节点</td></tr>
+        <tr><td><b>VPS</b></td><td>远方租的一台电脑</td><td>机房大机器切出的一格：算力 + 存储 + 网络 + IP</td><td>一台你自己管的远程电脑</td></tr>
+        <tr><td><b>代理 IP</b></td><td>只换出门那张脸</td><td>只替换出口地址，不管协议</td><td>按流量或按 IP 数计费</td></tr>
+        <tr><td><b>客户端</b></td><td>车钥匙</td><td>Clash/mihomo/v2rayN/小火箭，跑协议的软件</td><td>免费，它本身不提供节点</td></tr>
+      </table>
+      <div class="note">最容易搞错：Clash 和小火箭<strong>不是 VPN</strong>，是客户端。节点要么从机场订阅，要么自己填。</div>
+    </div>
+  </section>
+
+  <section id="route">
+    <h2>二、四条技术路线：为什么快、为什么被封</h2>
+    <div class="card">
+      <table>
+        <tr><th>路线</th><th>干什么</th><th>优点</th><th>代价</th></tr>
+        <tr><td><b>VPN</b></td><td>加密整条通道（WireGuard/OpenVPN/IPSec）</td><td>一键、全设备、全流量</td><td>特征明显：长连接 + 恒定大流量 + 固定端口，像装甲车上路</td></tr>
+        <tr><td><b>机场</b></td><td>协议层混淆，让流量长得像普通 HTTPS</td><td>混在正常流量里，难大面积阻断</td><td>共享 IP，一辆车几百上千人，邻居作恶整车被牵连</td></tr>
+        <tr><td><b>VPS 自建</b></td><td>自己装服务端，线路 IP 独享</td><td>独占、可定制、延迟可控</td><td>所有环节自己扛，见「七道坎」</td></tr>
+        <tr><td><b>代理 IP</b></td><td>只换出口地址</td><td>便宜、按需、可分地区</td><td>不改协议只换脸，风控看的是 IP 归属</td></tr>
+      </table>
+      <div class="note">判断口诀：<strong>换张脸出门 → 代理IP；有人替你干活 → VPS；护送整条流量 → VPN。</strong></div>
+    </div>
+  </section>
+
+  <section id="glossary">
+    <h2>三、术语表（按面试题来记）</h2>
+
+    <div class="card">
+      <h3>协议层</h3>
+      <table>
+        <tr><th>术语</th><th>一句话</th><th>坑 / 判断点</th></tr>
+        <tr><td>SS（Shadowsocks）</td><td>SOCKS5 风格的加密代理，无握手伪装</td><td>特征明显，能被主动探测；机场广告里"原版 SS"其实是老古董</td></tr>
+        <tr><td>SSR</td><td>SS 的社区改版，加混淆插件</td><td>基本淘汰，别为它买单</td></tr>
+        <tr><td>VMess</td><td>V2Ray 自有协议，靠 UUID 认证</td><td>依赖时间同步，差 90 秒就全连不上</td></tr>
+        <tr><td>VLESS</td><td>VMess 精简版，无内置加密，安全性交给 TLS</td><td>更轻、更适合 WS+TLS，你现在用的就是它</td></tr>
+        <tr><td>Trojan</td><td>把自己伪装成正常的 HTTPS 网站流量</td><td>服务端必须有真证书，否则一眼假</td></tr>
+        <tr><td>Hysteria2 / HY2</td><td>基于 QUIC（UDP），自带 Brutal 拥塞控制</td><td>高丢包链路很猛，但 UDP 容易被运营商 QoS，晚高峰可能反而惨</td></tr>
+        <tr><td>WireGuard</td><td>现代 VPN 协议，UDP、极简、快</td><td>特征是"一眼 VPN"，抗封锁弱</td></tr>
+        <tr><td>WS（WebSocket）</td><td>把代理流量塞进 HTTP 升级请求</td><td>只有它能穿过 CDN 中转</td></tr>
+        <tr><td>TLS</td><td>给 WS 套真证书，流量看上去就是 HTTPS</td><td>证书过期 = 全站连不上</td></tr>
+        <tr><td>SNI</td><td>TLS 握手时明文告知"我要访问哪个域名"</td><td>GFW 主要靠它判断，也是"伪装域名"的核心</td></tr>
+        <tr><td>Host 头</td><td>HTTP 层的域名，决定 CDN 边缘把流量回源到哪</td><td>和你填的 SNI 不是一回事，两个都要对</td></tr>
+        <tr><td>ECH</td><td>加密 SNI，把目标域名藏起来</td><td>需要服务端支持，CF 只是部分支持</td></tr>
+        <tr><td>TLS 指纹 / uTLS</td><td>握手里暴露的客户端特征（版本、曲线、扩展顺序）</td><td>curl 访问 GitHub 恒 403 就是这个，与 IP 无关</td></tr>
+        <tr><td>REALITY</td><td>借真实网站的证书做伪装，不用自己买域名</td><td>Xray 系特性，配置比 WS+TLS 复杂</td></tr>
+        <tr><td>多路复用 / mux</td><td>一条 TCP 里跑多条流，省握手</td><td>省延迟但可能被单流限速拖累，测速时数字会失真</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>CDN 与边缘</h3>
+      <table>
+        <tr><th>术语</th><th>一句话</th><th>坑 / 判断点</th></tr>
+        <tr><td>CDN 边缘节点</td><td>分布各地的中转服务器，你的流量先到它</td><td>边缘 IP 不在黑名单，所以能救被墙的源站</td></tr>
+        <tr><td>源站</td><td>你真正要访问的那台服务器</td><td>你的源站在 CF 内网，所以没有被墙风险</td></tr>
+        <tr><td>回源</td><td>边缘按 Host 查 DNS，把流量送回源站</td><td>听着专业，本质就是中转</td></tr>
+        <tr><td>anycast</td><td>同一个 IP 在全球多点宣告，就近接入</td><td>所以"同一个域名"在不同地区延迟天差地别</td></tr>
+        <tr><td>优选 IP</td><td>手动挑一批更快的边缘 IP</td><td>换 IP = 换运营商出口 + 换落点，这才是它有效的真正原因</td></tr>
+        <tr><td>优选域名</td><td>拿别人域名解析出的一批快 IP</td><td>省事但不受控，随时失效</td></tr>
+        <tr><td>反代 / Worker</td><td>用 CF 边缘程序当源站，不落地真实 IP</td><td>你现在的 CFPilot 就是这条路</td></tr>
+        <tr><td>CF 白名单端口</td><td>HTTPS：443 / 2053 / 2083 / 2087 / 2096 / 8443；HTTP：80 / 8080 / 8880 / 2052 / 2082 / 2086 / 2095</td><td>不在清单的端口，CF 直接拒绝，与节点配置无关</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>线路与 IP</h3>
+      <table>
+        <tr><th>术语</th><th>一句话</th><th>坑 / 判断点</th></tr>
+        <tr><td>ASN 自治域</td><td>一组 IP 的管理单位，路由表里能直接看到</td><td>看 AS 号比看商家宣传语靠谱</td></tr>
+        <tr><td>去程 / 回程</td><td>出国走的路 / 回国走的路</td><td>两条路径可能完全不同，必须分开测</td></tr>
+        <tr><td>入口 / 中转 / 落地</td><td>国内出口 → 国际中转 → 海外落点</td><td>慢了先分清是哪一段慢，别整机换</td></tr>
+        <tr><td>原生 IP</td><td>IP 归属地与机房所在地一致</td><td>没有原生 IP 就看不了 Netflix 部分区域</td></tr>
+        <tr><td>机房 IP vs 住宅 IP</td><td>机房段便宜快但特征明显；住宅段像真人</td><td>风控看的是 IP 归属，不是协议强度</td></tr>
+        <tr><td>动态 / 静态住宅</td><td>隔段时间换 / 长期固定</td><td>店铺、社媒账号要静态</td></tr>
+        <tr><td>BGP</td><td>机房同时接多家运营商</td><td>"BGP 三网"只是说有接入，不代表有优化</td></tr>
+        <tr><td>QoS</td><td>运营商对某类流量限速或降优先级</td><td>表现为"白天正常、晚上腰斩"</td></tr>
+        <tr><td>RTT</td><td>一个数据包往返的时间</td><td><strong>RTT 低 ≠ 带宽大</strong>，几十毫秒的节点可能只有几兆</td></tr>
+        <tr><td>丢包率</td><td>发出去没回来的比例</td><td>比延迟更致命：50% 丢包能让单流塌到 1Mbps 以下</td></tr>
+        <tr><td>BBR</td><td>Google 的 TCP 拥塞控制算法</td><td>高丢包链路提升吞吐，但对已经拥塞的出口无能为力</td></tr>
+        <tr><td>Brutal</td><td>HY2 的拥塞控制，按设定带宽硬发包</td><td>抢带宽凶，但对同链路其他人不友好</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>商业与机场术语</h3>
+      <table>
+        <tr><th>术语</th><th>一句话</th><th>坑 / 判断点</th></tr>
+        <tr><td>订阅 / 节点</td><td>一条链接导入一堆服务器配置</td><td>订阅链接泄露 = 谁都能用你的流量</td></tr>
+        <tr><td>倍率</td><td>某节点消耗流量的倍数（如 1.5 倍）</td><td>高端线路通常倍率高，看单价别看总量</td></tr>
+        <tr><td>同时在线</td><td>允许几台设备同时连</td><td>家庭多设备最容易踩这条</td></tr>
+        <tr><td>流量重置</td><td>按月/按周期清零或一次性不过期</td><td>"一次性 10T" 卖的是总量，不是每月</td></tr>
+        <tr><td>跑路</td><td>机场主收完钱关站</td><td>年付 = 把风险全给了对方</td></tr>
+        <tr><td>流媒体解锁</td><td>节点 IP 能过 Netflix/Disney 的区域检测</td><td>与速度无关，是 IP 属性问题</td></tr>
+        <tr><td>三网优化</td><td>电信/联通/移动各接各的优质线路</td><td>要看你家是哪家宽带，别买错方向</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="line">
+    <h2>四、线路 AS 号对照（背下来最有用的一张表）</h2>
+    <div class="card">
+      <table>
+        <tr><th>俗称</th><th>AS 号</th><th>路由特征</th><th>定位</th></tr>
+        <tr><td>CN2 GIA</td><td class="num">AS4809</td><td class="num">59.43.x.x</td><td>电信顶级，晚高峰最稳</td></tr>
+        <tr><td>163 / 电信普通</td><td class="num">AS4134</td><td class="num">202.97.x.x</td><td>电信普通骨干，晚高峰最堵</td></tr>
+        <tr><td>联通 9929（A网）</td><td class="num">AS9929</td><td>—</td><td>联通精品</td></tr>
+        <tr><td>联通 169</td><td class="num">AS4837</td><td>—</td><td>联通普通</td></tr>
+        <tr><td>移动 CMI</td><td class="num">AS58453</td><td class="num">223.x</td><td>移动国际骨干</td></tr>
+        <tr><td>移动 CMIN2</td><td class="num">AS58807</td><td class="num">223.120 / 223.118</td><td>移动精品，对标 CN2 GIA</td></tr>
+        <tr><td>Cloudflare</td><td class="num">AS13335</td><td class="num">162.158 / 162.159 / 104.x / 172.6x</td><td>免费 CF 边缘，走普通互联，<strong>没有精品段</strong></td></tr>
+      </table>
+      <div class="note">怎么用：<code>tracert</code> 看到 <code>202.97</code> = 走 163 普通出口；看到 <code>59.43</code> = 真 CN2 GIA；看到 <code>223.120</code> = CMIN2。自家路由里一条 59.43 都没有，就别指望晚高峰不掉速。</div>
+    </div>
+  </section>
+
+  <section id="cost">
+    <h2>五、自建 VPS 的七道坎（劝退清单）</h2>
+    <div class="card">
+      <ol>
+        <li><b>挑商家</b>：多数人只在搬瓦工、Vultr、Linode 里选。</li>
+        <li><b>挑线路</b>：BGP、CN2 这些概念先学一遍，选错方向钱白花。</li>
+        <li><b>配域名</b>：要伪装就得买域名、改 A 记录。</li>
+        <li><b>选协议</b>：SS → SSR → VMess（还得懂 WS + TLS + SNI）→ 绕一圈又想回 SS。第一波劝退。</li>
+        <li><b>IP 被封</b>：搬瓦工换 IP 已转收费，约 10 美元一次，趋势是越来越难白嫖。</li>
+        <li><b>断联排查</b>：端口、本地 ISP、主机、QoS，全自己查。第二波劝退。</li>
+        <li><b>流媒体解锁</b>：发现没原生 IP，看不了 Netflix，又去折腾 DNS 和住宅 IP，一切从头来。</li>
+      </ol>
+      <div class="note">谁在真用 VPS：①写代码建站顺手翻墙的 ②把测速当乐趣的发烧友 ③自建卖机场的 ④被教程带进来、以为每月几美元就稳的小白 —— 第四类占绝大多数，也是被坑得最惨的一类。</div>
+    </div>
+  </section>
+
+  <section id="pick">
+    <h2>六、选机场的六条原则</h2>
+    <div class="card">
+      <ol>
+        <li><b>只从大机场起步</b>：运营三年以上、用户多、口碑撑得住。小机场等于赌博，跑路钱要不回来。</li>
+        <li><b>先试用再买长周期</b>：有试用就试用，没有就买 1 个月，别一上来年付。</li>
+        <li><b>只在高峰测</b>：周末晚 20:00–23:00 最有代表性。<strong>非高峰大小机场都能跑满，没有参考价值。</strong></li>
+        <li><b>别拿 RTT 当带宽</b>：延迟只是往返一个周期，几十毫秒照样可能只有几兆。</li>
+        <li><b>同地区挑 2–3 个主力，另一地区留备用</b>：某地区整体挂了还能切。</li>
+        <li><b>别信推荐</b>：明确说自己"绝不推荐具体机场"的博主反而可信；给链接的一定有返佣。</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="judge">
+    <h2>七、三句话决策</h2>
+    <div class="card">
+      <ul>
+        <li><b>要换出口地址</b>（多账号、采集、社媒）→ 买代理 IP，看住宅、看静态、看稳定。</li>
+        <li><b>要有人替你干活</b>（建站、跑脚本、挂服务）→ 买 VPS，看配置、看带宽、看售后。</li>
+        <li><b>要护送整条流量</b>（企业远程办公）→ 走正规 VPN / 企业组网，看合规。</li>
+      </ul>
+      <div class="note">安全这件事别被带偏：三个视频给出三种排序（大厂VPN&gt;机场 / 大机场最稳 / 只看 IP 归属），其实是在答三个不同问题 —— <strong>抗封锁、抗追溯、抗风控</strong>。混着比没有意义。</div>
+    </div>
+  </section>
+
+  <footer>
+    chrisehsing91 · 本页由 GitHub Pages 托管 · 内容为概念原理整理，不含节点密钥 · 境内使用相关服务请自行承担合规风险
+  </footer>
+</div>
+</body>
+</html>
