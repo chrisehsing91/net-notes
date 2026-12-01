@@ -152,6 +152,9 @@
         <li><b>兜底不能押在 doh.pub</b>：本网 <code>120.53.53.53</code> 握手超时，代理一停就整段 DNS 断流。改走 alidns → 360，才是真兜底。</li>
         <li><b>DoT 853 别试</b>：223.5.5.5 / 223.6.6.6 / 119.29.29.29 的 853 全被掐，只留 DoH。</li>
         <li><b>判断桥是否活着别用 TCP 测 53</b>：53 是 UDP，<code>Test-NetConnection -Port 53</code> 永远失败；<code>nslookup</code> 输出里的 <code>Server:</code>/<code>Address:</code> 是服务器行，不是解析结果，要看 <code>Addresses:</code> 后的真实 IP。</li>
+        <li><b>兜底顺序千万别排在代理前面</b>：直连 alidns/360 对 google、youtube 这类域名会返回<strong>污染 IP</strong>（31.13/69.171/174.132 段），看着能解析其实是假的。正确顺序：连接池 → 代理里的 Cloudflare DoH → 代理失败才走国内直连。</li>
+        <li><b>连接池不能混入直连连接</b>：alidns 会主动断空闲 keep-alive，池里留着它的连接，下一条查询就会把 Cloudflare 的 DoH 请求发给它 —— 结果同样是污染答案。直连用完必须 close，不进池。</li>
+        <li><b>“能解析”不等于“没污染”</b>：体检只看 RFC1918 会放过投毒值。要把 google/youtube 的答案卡在 142.250 / 142.251 / 172.217 / 216.58 这些 Google 段里，落到 31.13.92.37、69.171.235.22 一律判污染。</li>
         <li><b>桥被 kill 有 ~12 秒空窗</b>：supervisor 轮询间隔 12 秒；手工再拉起容易起双实例（UDP 端口被两个进程共占），重启前先清掉 53 端口的全部 owner pid，只启一个。</li>
       </ol>
     </div>
@@ -180,6 +183,7 @@ pwsh -File D:\Programs\v2rayN\proxy\leak-check.ps1</pre>
         <tr><th>日期</th><th>改了什么</th></tr>
         <tr><td class="num">2026-12-01</td><td>建站；补 DataDome 直连规则；DoH 桥加三级直连兜底；Chrome/Edge 机器级 WebRTC 策略；配置备份上私有仓库</td></tr>
         <tr><td class="num">2026-12-01 17:03</td><td>DNS 兜底重排为 alidns → 360 → doh.pub，加 30 秒代理隔离期；体检改成“自最近一次重启起算”，历史故障不再误报；全项 PASS</td></tr>
+        <tr><td class="num">2026-12-01 17:15</td><td>修正兜底顺序（必须代理优先，否则 google/youtube 被国内 DoH 投毒）；连接池不再收直连连接；体检加真实污染判定（Google 段校验）；复检全 PASS</td></tr>
       </table>
       <div class="note">配置本体与脚本在私有仓库 <code>chrisehsing91/proxy-configs</code>，本页只放方法论，不含节点密钥。</div>
     </div>
