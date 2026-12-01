@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网络手册 · chrisehsing91</title>
+<style>
+  :root{
+    --bg:#0e1117; --card:#161b22; --line:#232a33; --fg:#e6edf3; --dim:#9aa7b4;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    padding:20px 16px 64px}
+  .wrap{max-width:760px;margin:0 auto}
+  h1{font-size:22px;margin:8px 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+  nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+  nav a{color:var(--accent);text-decoration:none;font-size:13px;
+    border:1px solid var(--line);background:var(--card);padding:6px 10px;border-radius:8px}
+  section{margin:26px 0}
+  h2{font-size:17px;margin:0 0 10px;padding-left:10px;border-left:3px solid var(--accent)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+  .kv b{color:var(--dim);font-weight:500;white-space:nowrap}
+  code{background:#0b0f14;border:1px solid var(--line);border-radius:6px;
+    padding:2px 6px;font-size:13px;font-family:ui-monospace,Consolas,monospace;
+    word-break:break-all}
+  pre{background:#0b0f14;border:1px solid var(--line);border-radius:10px;padding:12px;
+    overflow:auto;font-size:13px;font-family:ui-monospace,Consolas,monospace;line-height:1.6}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+  th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}
+  th{color:var(--dim);font-weight:500;font-size:13px}
+  td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid}
+  .t-ok{color:var(--ok);border-color:#1f4d2e;background:#12261a}
+  .t-warn{color:var(--warn);border-color:#4a3a12;background:#261f0d}
+  .t-bad{color:var(--bad);border-color:#5c1f1c;background:#26110f}
+  ul,ol{padding-left:22px;margin:8px 0}
+  li{margin:5px 0}
+  .note{color:var(--dim);font-size:13px;margin-top:8px}
+  footer{margin-top:40px;color:var(--dim);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>网络手册</h1>
+  <div class="sub">这台机器的代理 / DNS / 泄露防护速查 · 手机可读版 · 更新于 2026-12-01</div>
+
+  <nav>
+    <a href="#arch">架构</a>
+    <a href="#nodes">节点选点</a>
+    <a href="#bench">测速口径</a>
+    <a href="#leak">泄露防护</a>
+    <a href="#pit">踩坑清单</a>
+    <a href="#cmd">常用命令</a>
+    <a href="#log">更新日志</a>
+  </nav>
+
+  <section id="arch">
+    <h2>一、链路架构</h2>
+    <div class="card kv">
+      <b>代理内核</b><span>mihomo（v2rayN 自带），mixed-port <code>7890</code>，控制器 <code>127.0.0.1:9090</code>（Bearer <code>cfpilot</code>）</span>
+      <b>节点来源</b><span>自建 CFPilot（Cloudflare Worker 反代），免费；手机备用节点 CFP-25</span>
+      <b>DNS</b><span>本地 DoH 桥监听 <code>127.0.0.1:53</code> + <code>[::1]:53</code>；上游 DoH，失败时三级直连兜底</span>
+      <b>兜底</b><span><code>192.168.1.1</code>；桥掉线由计划任务 <code>DnsGuard-Logon</code> / <code>DnsGuard-Super</code> 拉起</span>
+      <b>日常体检</b><span>每天 09:30 后首跑，产物落 <code>leakcheck\</code></span>
+    </div>
+    <div class="note">要点：DNS 与代理是两套独立机制。代理断了 DNS 还能通，DNS 挂了靠直连兜底 —— 别只盯着代理。</div>
+  </section>
+
+  <section id="nodes">
+    <h2>二、节点选点结论</h2>
+    <div class="card">
+      <table>
+        <tr><th>候选</th><th>Edge IP</th><th>实测</th><th>结论</th></tr>
+        <tr><td>CFP-162</td><td class="num">162.159.237.182</td><td class="num">0% 丢包 / 157ms</td><td><span class="tag t-ok">首选</span></td></tr>
+        <tr><td>CFP-25</td><td class="num">104.25.0.1</td><td class="num">50% 丢包 / 207ms</td><td><span class="tag t-warn">降级时隐现</span></td></tr>
+        <tr><td>CFP-21</td><td class="num">104.21.64.1</td><td class="num">0% 丢包 / 224ms</td><td><span class="tag t-ok">备选</span></td></tr>
+        <tr><td>CFP-19X</td><td class="num">104.19.133.229</td><td class="num">25% 丢包 / 278ms</td><td><span class="tag t-warn">备用</span></td></tr>
+      </table>
+      <div class="note">丢包比延迟更致命：50% 丢包的那批，单流速度会塌到 1Mbps 以下。<code>CF-SIN-01..08</code> 整批 SSL 失败，已弃用。</div>
+    </div>
+  </section>
+
+  <section id="bench">
+    <h2>三、测速与压测口径</h2>
+    <div class="card">
+      <ul>
+        <li>单流口径：10MB 下载，<code>https://proof.ovh.net/files/10Mb.dat</code>；Windows 的 curl 必须加 <code>--ssl-no-revoke</code>，否则卡在证书吊销检查。</li>
+        <li>并发口径：多流必须**独立进程**，同进程多线程会互相抢同一个 TCP 连接池，数字失真。</li>
+        <li>延迟口径：<code>ping.exe -n 50 -w 800</code>，看丢包率，不只看平均值。</li>
+        <li>目标：1080p 稳定，不看 4K；周末双开 1080p 是有意压测，不是需要降画质的信号。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="kv">
+        <b>14:00 基准</b><span>单流 3.5–5.3 Mbps，32 并发约 200 Mbps</span>
+        <b>14:45 之后</b><span>单流 0.35–1.94 Mbps，8 并发 22–39 Mbps，32 并发约 130 Mbps</span>
+      </div>
+      <div class="note">同节点换 IP 单流仍是 0.5 Mbps 上下 → 瓶颈在路径不在节点。这个判断顺序很重要：先分清"节点问题"还是"路径问题"。</div>
+    </div>
+  </section>
+
+  <section id="leak">
+    <h2>四、泄露防护</h2>
+    <div class="card">
+      <table>
+        <tr><th>项目</th><th>Chrome</th><th>Edge</th></tr>
+        <tr><td>WebRTC</td><td><code>WebRtcIPHandlingPolicy=disable_non_proxied_udp</code></td><td><code>WebRtcLocalhostIpHandling</code> + <code>WebRtcIPHandlingUrl</code>(JSON)</td></tr>
+        <tr><td>QUIC</td><td><code>QuicAllowed=0</code></td><td>—</td></tr>
+        <tr><td>DoH</td><td><code>DnsOverHttpsMode=secure</code></td><td>—</td></tr>
+      </table>
+      <div class="note">都写在 <code>HKLM\SOFTWARE\Policies\...</code> 机器级，改完要重启浏览器；<code>chrome://net-internals/#dns</code> 可验 DoH 生效。</div>
+    </div>
+  </section>
+
+  <section id="pit">
+    <h2>五、踩坑清单</h2>
+    <div class="card">
+      <ol>
+        <li><b>DataDome 判机器人</b>：<code>github.com</code> 走直连，但验证 iframe <code>geo.captcha-delivery.com</code> 走了 CF 节点 → 对方看到 Cloudflare 共享 IP，直接封锁。修法：把 <code>captcha-delivery.com</code>、<code>datadome.co</code> 也加直连。</li>
+        <li><b>注册/登录必须无痕无扩展</b>：任何把流量改写成 CF IP 的扩展都会触发风控。</li>
+        <li><b><code>PUT /configs</code> 热重载返回 400</b>：mihomo 改配置必须重启进程；<code>PUT /proxies/&lt;组&gt;</code> 只能选组内已有成员。</li>
+        <li><b>curl 访问 GitHub 恒 403</b>：TLS 指纹被识别，与 IP 无关。要用浏览器。</li>
+        <li><b>GitHub Contents API 存 .reg 会坏</b>：文本统一按 UTF-8 存，UTF-16 的 .reg 需转成 base64 再存。</li>
+        <li><b><code>.github/workflows/</code> 不能直接推</b>：PAT 必须带 <code>workflow</code> 权限，只有 <code>repo</code> 会返回 404。</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="cmd">
+    <h2>六、常用命令</h2>
+<pre># 起 mihomo（改配置后必须重启）
+mihomo.exe -d D:\Programs\v2rayN\v2rayN-windows-64\bin -f D:\Programs\v2rayN\proxy\cffree-best.yaml
+
+# 看当前出口与代理状态
+curl -s -x http://127.0.0.1:7890 https://api.github.com/user -H "User-Agent: x"
+
+# 单流测速（Windows 记得 --ssl-no-revoke）
+curl --ssl-no-revoke -x http://127.0.0.1:7890 -o NUL -w "%{speed_download}\n" https://proof.ovh.net/files/10Mb.dat
+
+# 跑一次泄露体检
+pwsh -File D:\Programs\v2rayN\proxy\leak-check.ps1</pre>
+    </div>
+  </section>
+
+  <section id="log">
+    <h2>七、更新日志</h2>
+    <div class="card">
+      <table>
+        <tr><th>日期</th><th>改了什么</th></tr>
+        <tr><td class="num">2026-12-01</td><td>建站；补 DataDome 直连规则；DoH 桥加三级直连兜底；Chrome/Edge 机器级 WebRTC 策略；配置备份上私有仓库</td></tr>
+      </table>
+      <div class="note">配置本体与脚本在私有仓库 <code>chrisehsing91/proxy-configs</code>，本页只放方法论，不含节点密钥。</div>
+    </div>
+  </section>
+
+  <footer>
+    chrisehsing91 · 本页由 GitHub Pages 托管 · 公开页不含任何节点密钥
+  </footer>
+</div>
+</body>
+</html>
