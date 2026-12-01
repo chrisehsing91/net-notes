@@ -50,6 +50,7 @@
   <div class="sub">这台机器的代理 / DNS / 泄露防护速查 · 手机可读版 · 更新于 2026-12-01</div>
 
   <nav>
+    <a href="#live">实时状态</a>
     <a href="#arch">架构</a>
     <a href="#nodes">节点选点</a>
     <a href="#bench">测速口径</a>
@@ -58,6 +59,16 @@
     <a href="#cmd">常用命令</a>
     <a href="#log">更新日志</a>
   </nav>
+
+  <section id="live">
+    <h2>实时状态</h2>
+    <div class="card">
+      <div class="kv" id="live-kv">
+        <b>入口状态</b><span>加载中…</span>
+      </div>
+      <div class="note" id="live-note"></div>
+    </div>
+  </section>
 
   <section id="arch">
     <h2>一、链路架构</h2>
@@ -162,5 +173,29 @@ pwsh -File D:\Programs\v2rayN\proxy\leak-check.ps1</pre>
     chrisehsing91 · 本页由 GitHub Pages 托管 · 公开页不含任何节点密钥
   </footer>
 </div>
+<script>
+(function () {
+  var kv = document.getElementById('live-kv');
+  var note = document.getElementById('live-note');
+  if (!kv) return;
+  fetch('./status.json?t=' + Date.now())
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      kv.innerHTML = '';
+      (d.endpoints || []).forEach(function (e) {
+        var b = document.createElement('b');
+        b.textContent = e.name;
+        var s = document.createElement('span');
+        s.innerHTML = (e.state === 'ok' ? '🟢 ' : '🔴 ') + 'HTTP ' + e.http +
+          ' · 证书剩 ' + (e.certDays === null || e.certDays === undefined ? '?' : e.certDays) + ' 天';
+        kv.appendChild(b); kv.appendChild(s);
+      });
+      note.textContent = '最后探测：' + d.updated + '　（本机每天 09:30 体检后自动刷新）';
+    })
+    .catch(function () {
+      kv.innerHTML = '<b>入口状态</b><span>状态文件暂时取不到，稍后刷新</span>';
+    });
+})();
+</script>
 </body>
 </html>
