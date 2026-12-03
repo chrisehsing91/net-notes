@@ -92,10 +92,12 @@
         <tr><td>CFP-25</td><td class="num">104.25.0.1</td><td class="num">50% 丢包 / 207ms</td><td><span class="tag t-warn">降级时隐现</span></td></tr>
         <tr><td>CFP-21</td><td class="num">104.21.64.1</td><td class="num">0% 丢包 / 224ms</td><td><span class="tag t-ok">备选</span></td></tr>
         <tr><td>CFP-19X</td><td class="num">104.19.133.229</td><td class="num">25% 丢包 / 278ms</td><td><span class="tag t-warn">备用</span></td></tr>
-        <tr><td>CF-TYO-1</td><td class="num">172.64.229.18</td><td class="num">105ms / 单流 2.0–3.5 MB/s</td><td><span class="tag t-ok">在用（网页+视频）</span></td></tr>
-        <tr><td>CF-TYO-2</td><td class="num">172.64.229.243</td><td class="num">209ms / 单流 0.5–3.6 MB/s</td><td><span class="tag t-warn">第二顺位</span></td></tr>
+        <tr><td>CF-TYO-1</td><td class="num">172.64.229.18</td><td class="num">65–70ms / 4线程 54.8 Mbps / 单流 4.0 MB/s</td><td><span class="tag t-ok">在用（网页+视频）</span></td></tr>
+        <tr><td>CF-TYO-2</td><td class="num">172.64.229.243</td><td class="num">159–231ms / 4线程 44.5 Mbps / 单流 0.67 MB/s</td><td><span class="tag t-warn">第二顺位</span></td></tr>
+        <tr><td>CF-14</td><td class="num">162.159.237.182</td><td class="num">163ms / 4线程 19.5 Mbps</td><td><span class="tag t-warn">仅兜底</span></td></tr>
       </table>
       <div class="note">东京两个节点是同一 worker 的两个入口：<b>东京一延迟低约 100ms、单流更稳</b>，东京二 4 线程吞吐更好但单连接会被压到 0.5 MB/s。视频组默认东京一，东京二留作自动顶上。</div>
+      <div class="note"><b>2026-12-03 15:00 分组扁平化</b>：<code>PROXY</code> 原来是 url-test 里再套 <code>CFPIL</code>（组套组），实际走了三层链、健康检查翻倍，还出现过选中 1062ms 节点的情况。现在 <code>PROXY</code> 只放 8 个扁平成员（东京一/东京二/CF-14/CFP-162/CF-02/CF-03/CF-01/CFP-19X），<code>interval: 300</code>、<code>tolerance: 30</code>、<code>lazy: true</code>，切换不再抖。死节点（<code>CF-22/23</code> 是 IPv6 地址，但 <code>ipv6: false</code> 永不成立；<code>CF-SIN-01..08</code> 已 403）全部清出。</div>
       <div class="note">丢包比延迟更致命：50% 丢包的那批，单流速度会塌到 1Mbps 以下。<code>CF-SIN-01..08</code> 整批 SSL 失败，已弃用。</div>
     </div>
   </section>
@@ -169,6 +171,8 @@
         <li><b>桥被 kill 有 ~12 秒空窗</b>：supervisor 轮询间隔 12 秒；手工再拉起容易起双实例（UDP 端口被两个进程共占），重启前先清掉 53 端口的全部 owner pid，只启一个。</li>
         <li><b><code>curl</code> 访问 GitHub Pages 报 <code>exit 35</code></b>：真面目是 <code>schannel: CRYPT_E_REVOCATION_OFFLINE (0x80092013)</code>，Windows 证书栈的吊销检查硬失败——拉不到 CRL 就直接断，不是证书不受信、不是网络不通。实测该证书的 CRL 分发点（<code>yr1.c.lencr.org</code>）解析正常、能下到 300KB 的合法 DER CRL，所以也<b>不是</b>"域名被墙"。修法：命令里加 <code>--ssl-no-revoke</code> 立刻 200；要干净返回码就改用 <code>Invoke-RestMethod</code>（.NET 不做这种硬失败）。<b>别用 <code>-k</code></b>，那是跳过证书校验，会把真问题藏起来。</li>
         <li><b>命令行工具压根不读系统代理</b>：<code>curl</code>/<code>pip</code>/<code>git</code>/<code>yt-dlp</code> 只认 <code>HTTP_PROXY</code>、<code>HTTPS_PROXY</code> 环境变量。代理开着也照样直连超时——先查环境变量，再怀疑节点。</li>
+        <li><b>YAML 顶层键写坏，重载照样返回 204</b>：用正则重组配置时把 <code>rules:</code> 拼成了 <code>rules:rules:</code>，<code>rules</code> 变成空值 → 整段规则失效，所有域名走默认直连。表现是"网页像没开代理、YouTube 打不开"，而 <code>PUT /configs</code> 依然 204、进程也活着。<b>校验不能只看状态码</b>：重载后必须实测 <code>https://www.google.com/generate_204</code> 是否 204、出口 IP 是否落在 <code>38.244.x</code>/CF 段；再看 <code>/connections</code> 里 YouTube 是否挂在 <code>&lt; VIDEO</code>。改配置优先整块替换、别用多个正则叠加。</li>
+        <li><b>组套组会让健康检查失真</b>：url-test 组里再塞一个 url-test 组，实际链变成三层，测速时外层只测到内层组的"组延迟"，出现过外层选中 1062ms 的成员、而 66ms 的东京一就在同一组里。分组保持扁平，组引用只放在 <code>select</code>/<code>fallback</code> 里做手动兜底。</li>
         <li><b>连接池要带空闲超时</b>：代理链掐 keep-alive 比 CF 早，池里留着超龄 socket，下一次复用必报 <code>ConnectionAbortedError(10053)</code> / <code>connection closed</code>，日志每 5–15 分钟一对噪音。入池记时间戳、空闲超 20 秒丢弃重建即可（2026-12-03 已改）。</li>
         <li><b>ECS 里看到 <code>38.244.24.0/24</code> 别慌</b>：那个网段属于 Cloudflare WARP（AS13335），是解析器自己的出口，绕过本机桥直接问 CF DoH 也拿到同样结果，<b>不含家宽 IP</b>。判断是否泄露看的是"有没有出现自家公网地址"，不是"有没有 ECS"。</li>
         <li><b>IPv6 DNS 的 <code>fec0:0:0:ffff::1/2/3</code> 是占位</b>：没有 IPv6 地址时 Windows 常显这三个不可达地址，个别程序会先试 IPv6 DNS 再回落，白等几百毫秒。指向 <code>::1</code>（桥在听）即可。</li>
@@ -212,6 +216,7 @@ pwsh -File D:\Programs\v2rayN\proxy\leak-check.ps1</pre>
 <tr><td class="num">2026-12-03 12:40</td><td>每日测速任务修正：触发时间 13:30→11:40（原比汇报早一小时导致永远读旧文件）；入口脚本加运行日志与完成标记；清理扩到 7896+9096 并校验 PID 归属；优选步骤摘出为桌面「重新优选」手动开关</td></tr>
 <tr><td class="num">2026-12-03 13:40</td><td>测速口径重写：以 stats for nerds 为稳态判据、8MB 短测降级为参考；补「突发≠上限」「按连接限速识别」「改默认节点三步」「两份 yaml 漂移」「解码卡 vs 带宽卡」；节点结论改为东京一在用、东京二第二顺位</td></tr>
 <tr><td class="num">2026-12-03 14:25</td><td>全量泄露复检通过（系统 DNS 仅 127.0.0.1、库 53 单实例、境外零回落、无全局 IPv6、WebRTC/QUIC 封禁、无应用直连）；修三处非泄露缺陷：桥连接池加 20 秒空闲超时、IPv6 DNS 占位改 <code>::1</code>、Chrome DoH 由 <code>secure</code> 改 <code>off</code></td></tr>
+<tr><td class="num">2026-12-03 15:10</td><td>分组扁平化与死节点清理（PROXY 去嵌套、8 个扁平成员、interval 300 / tolerance 30 / lazy；清 IPv6 与 SIN 段）；补 YouTube 分流域名；踩坑清单加两条（顶层键写坏仍 204、组套组测速失真）；实测东京一 65–70ms / 4线程 54.8 Mbps / 单流 4.03 MB/s</td></tr>
       </table>
       <div class="note">配置本体与脚本在私有仓库 <code>chrisehsing91/proxy-configs</code>，本页只放方法论，不含节点密钥。</div>
     </div>
