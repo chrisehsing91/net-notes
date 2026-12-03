@@ -132,9 +132,10 @@
         <tr><th>项目</th><th>Chrome</th><th>Edge</th></tr>
         <tr><td>WebRTC</td><td><code>WebRtcIPHandlingPolicy=disable_non_proxied_udp</code></td><td><code>WebRtcLocalhostIpHandling</code> + <code>WebRtcIPHandlingUrl</code>(JSON)</td></tr>
         <tr><td>QUIC</td><td><code>QuicAllowed=0</code></td><td>—</td></tr>
-        <tr><td>DoH</td><td><code>DnsOverHttpsMode=secure</code></td><td>—</td></tr>
+        <tr><td>DoH</td><td><code>DnsOverHttpsMode=off</code>（走系统 DNS → 本机桥）</td><td>—</td></tr>
       </table>
-      <div class="note">都写在 <code>HKLM\SOFTWARE\Policies\...</code> 机器级，改完要重启浏览器；<code>chrome://net-internals/#dns</code> 可验 DoH 生效。</div>
+      <div class="note">都写在 <code>HKLM\SOFTWARE\Policies\...</code> 机器级，改完要重启浏览器；<code>chrome://policy</code> 可验。DoH 曾设 <code>secure</code> + Cloudflare 模板，等于浏览器把<b>所有</b>域名（含 .cn）拿去 CF 解析，拿不到国内边缘；改成 <code>off</code> 后统一走桥，桥内再按国内白名单分流。</div>
+      <div class="note"><b>策略页的两个"假错误"</b>：① <code>DnsOverHttpsTemplates</code> 显示"错误"——<code>mode=off</code> 时模板本就不被使用，Chrome 会标无效，删掉该值即可；② <code>WebRtcIPHandlingPolicy</code> 显示"错误，正在取代"——同一条策略在 <code>HKLM</code> 与 <code>HKCU</code> 各有一份，Chrome 只采纳一份、另一份标 superseded，实际值依然生效。用户级键常被系统保护（<code>Requested registry access is not allowed</code>），删不掉也不影响功能。</div>
     </div>
     <div class="card">
       <h3>直连 DoH 通道实测（2026-12-01，广东电信）</h3>
@@ -168,6 +169,9 @@
         <li><b>桥被 kill 有 ~12 秒空窗</b>：supervisor 轮询间隔 12 秒；手工再拉起容易起双实例（UDP 端口被两个进程共占），重启前先清掉 53 端口的全部 owner pid，只启一个。</li>
         <li><b><code>curl</code> 访问 GitHub Pages 报 <code>exit 35</code></b>：真面目是 <code>schannel: CRYPT_E_REVOCATION_OFFLINE (0x80092013)</code>，Windows 证书栈的吊销检查硬失败——拉不到 CRL 就直接断，不是证书不受信、不是网络不通。实测该证书的 CRL 分发点（<code>yr1.c.lencr.org</code>）解析正常、能下到 300KB 的合法 DER CRL，所以也<b>不是</b>"域名被墙"。修法：命令里加 <code>--ssl-no-revoke</code> 立刻 200；要干净返回码就改用 <code>Invoke-RestMethod</code>（.NET 不做这种硬失败）。<b>别用 <code>-k</code></b>，那是跳过证书校验，会把真问题藏起来。</li>
         <li><b>命令行工具压根不读系统代理</b>：<code>curl</code>/<code>pip</code>/<code>git</code>/<code>yt-dlp</code> 只认 <code>HTTP_PROXY</code>、<code>HTTPS_PROXY</code> 环境变量。代理开着也照样直连超时——先查环境变量，再怀疑节点。</li>
+        <li><b>连接池要带空闲超时</b>：代理链掐 keep-alive 比 CF 早，池里留着超龄 socket，下一次复用必报 <code>ConnectionAbortedError(10053)</code> / <code>connection closed</code>，日志每 5–15 分钟一对噪音。入池记时间戳、空闲超 20 秒丢弃重建即可（2026-12-03 已改）。</li>
+        <li><b>ECS 里看到 <code>38.244.24.0/24</code> 别慌</b>：那个网段属于 Cloudflare WARP（AS13335），是解析器自己的出口，绕过本机桥直接问 CF DoH 也拿到同样结果，<b>不含家宽 IP</b>。判断是否泄露看的是"有没有出现自家公网地址"，不是"有没有 ECS"。</li>
+        <li><b>IPv6 DNS 的 <code>fec0:0:0:ffff::1/2/3</code> 是占位</b>：没有 IPv6 地址时 Windows 常显这三个不可达地址，个别程序会先试 IPv6 DNS 再回落，白等几百毫秒。指向 <code>::1</code>（桥在听）即可。</li>
       </ol>
     </div>
   </section>
@@ -207,6 +211,7 @@ pwsh -File D:\Programs\v2rayN\proxy\leak-check.ps1</pre>
 <tr><td class="num">2026-12-03 12:20</td><td>DNS 第二处泄露修复：桥改为「国内白名单」分流，境外域名不再回落阿里/腾讯 UDP（fail-closed）；edns 出口复测为 Cloudflare，国内站仍本地边缘</td></tr>
 <tr><td class="num">2026-12-03 12:40</td><td>每日测速任务修正：触发时间 13:30→11:40（原比汇报早一小时导致永远读旧文件）；入口脚本加运行日志与完成标记；清理扩到 7896+9096 并校验 PID 归属；优选步骤摘出为桌面「重新优选」手动开关</td></tr>
 <tr><td class="num">2026-12-03 13:40</td><td>测速口径重写：以 stats for nerds 为稳态判据、8MB 短测降级为参考；补「突发≠上限」「按连接限速识别」「改默认节点三步」「两份 yaml 漂移」「解码卡 vs 带宽卡」；节点结论改为东京一在用、东京二第二顺位</td></tr>
+<tr><td class="num">2026-12-03 14:25</td><td>全量泄露复检通过（系统 DNS 仅 127.0.0.1、库 53 单实例、境外零回落、无全局 IPv6、WebRTC/QUIC 封禁、无应用直连）；修三处非泄露缺陷：桥连接池加 20 秒空闲超时、IPv6 DNS 占位改 <code>::1</code>、Chrome DoH 由 <code>secure</code> 改 <code>off</code></td></tr>
       </table>
       <div class="note">配置本体与脚本在私有仓库 <code>chrisehsing91/proxy-configs</code>，本页只放方法论，不含节点密钥。</div>
     </div>
