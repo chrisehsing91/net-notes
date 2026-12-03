@@ -172,7 +172,9 @@
         <li><b><code>curl</code> 访问 GitHub Pages 报 <code>exit 35</code></b>：真面目是 <code>schannel: CRYPT_E_REVOCATION_OFFLINE (0x80092013)</code>，Windows 证书栈的吊销检查硬失败——拉不到 CRL 就直接断，不是证书不受信、不是网络不通。实测该证书的 CRL 分发点（<code>yr1.c.lencr.org</code>）解析正常、能下到 300KB 的合法 DER CRL，所以也<b>不是</b>"域名被墙"。修法：命令里加 <code>--ssl-no-revoke</code> 立刻 200；要干净返回码就改用 <code>Invoke-RestMethod</code>（.NET 不做这种硬失败）。<b>别用 <code>-k</code></b>，那是跳过证书校验，会把真问题藏起来。</li>
         <li><b>命令行工具压根不读系统代理</b>：<code>curl</code>/<code>pip</code>/<code>git</code>/<code>yt-dlp</code> 只认 <code>HTTP_PROXY</code>、<code>HTTPS_PROXY</code> 环境变量。代理开着也照样直连超时——先查环境变量，再怀疑节点。</li>
         <li><b>YAML 顶层键写坏，重载照样返回 204</b>：用正则重组配置时把 <code>rules:</code> 拼成了 <code>rules:rules:</code>，<code>rules</code> 变成空值 → 整段规则失效，所有域名走默认直连。表现是"网页像没开代理、YouTube 打不开"，而 <code>PUT /configs</code> 依然 204、进程也活着。<b>校验不能只看状态码</b>：重载后必须实测 <code>https://www.google.com/generate_204</code> 是否 204、出口 IP 是否落在 <code>38.244.x</code>/CF 段；再看 <code>/connections</code> 里 YouTube 是否挂在 <code>&lt; VIDEO</code>。改配置优先整块替换、别用多个正则叠加。</li>
+        <li><b>DNS 缓存的 key 不能带事务 ID</b>：桥里原本写 <code>key = data[:2] + data[12:]</code>，前两字节正是每条查询随机生成的事务 ID，于是每条查询 key 都不同、300 秒缓存<b>从没命中过</b>——表现为同一域名连查三次都是 300ms。改成 <code>key = data[2:]</code>，回包时再把前两字节换成本次请求的 ID（<code>data[:2] + hit[2:]</code>），实测 522ms → 1ms。凡是做 DNS/UDP 缓存，先确认 key 里剔掉了 ID 与随机字段。</li>
         <li><b>组套组会让健康检查失真</b>：url-test 组里再塞一个 url-test 组，实际链变成三层，测速时外层只测到内层组的"组延迟"，出现过外层选中 1062ms 的成员、而 66ms 的东京一就在同一组里。分组保持扁平，组引用只放在 <code>select</code>/<code>fallback</code> 里做手动兜底。</li>
+        <li><b>改配置的顺序不能反</b>：先备份 → 改 → <code>mihomo -t</code> 官方校验 → 结构自检（顶层键唯一、成员无悬空、末条 MATCH）→ 复制到 <code>bin</code> → 热重载 → 立刻实测 google 204 与出口 IP。只做最后一步"看 204"是不够的：键写坏、规则全空时它照样返回 204。日常体检跑 <code>D:\Programs\v2rayN\proxy\check-proxy.ps1</code>，全程只读。</li>
         <li><b>连接池要带空闲超时</b>：代理链掐 keep-alive 比 CF 早，池里留着超龄 socket，下一次复用必报 <code>ConnectionAbortedError(10053)</code> / <code>connection closed</code>，日志每 5–15 分钟一对噪音。入池记时间戳、空闲超 20 秒丢弃重建即可（2026-12-03 已改）。</li>
         <li><b>ECS 里看到 <code>38.244.24.0/24</code> 别慌</b>：那个网段属于 Cloudflare WARP（AS13335），是解析器自己的出口，绕过本机桥直接问 CF DoH 也拿到同样结果，<b>不含家宽 IP</b>。判断是否泄露看的是"有没有出现自家公网地址"，不是"有没有 ECS"。</li>
         <li><b>IPv6 DNS 的 <code>fec0:0:0:ffff::1/2/3</code> 是占位</b>：没有 IPv6 地址时 Windows 常显这三个不可达地址，个别程序会先试 IPv6 DNS 再回落，白等几百毫秒。指向 <code>::1</code>（桥在听）即可。</li>
@@ -217,6 +219,7 @@ pwsh -File D:\Programs\v2rayN\proxy\leak-check.ps1</pre>
 <tr><td class="num">2026-12-03 13:40</td><td>测速口径重写：以 stats for nerds 为稳态判据、8MB 短测降级为参考；补「突发≠上限」「按连接限速识别」「改默认节点三步」「两份 yaml 漂移」「解码卡 vs 带宽卡」；节点结论改为东京一在用、东京二第二顺位</td></tr>
 <tr><td class="num">2026-12-03 14:25</td><td>全量泄露复检通过（系统 DNS 仅 127.0.0.1、库 53 单实例、境外零回落、无全局 IPv6、WebRTC/QUIC 封禁、无应用直连）；修三处非泄露缺陷：桥连接池加 20 秒空闲超时、IPv6 DNS 占位改 <code>::1</code>、Chrome DoH 由 <code>secure</code> 改 <code>off</code></td></tr>
 <tr><td class="num">2026-12-03 15:10</td><td>分组扁平化与死节点清理（PROXY 去嵌套、8 个扁平成员、改 fallback 锁定东京一；清 IPv6 与 SIN 段）；补 YouTube 分流域名；踩坑清单加两条（顶层键写坏仍 204、组套组测速失真）；实测东京一 65–70ms / 4线程 54.8 Mbps / 单流 4.03 MB/s</td></tr>
+<tr><td class="num">2026-12-03 15:20</td><td>修 DNS 桥缓存 key 含事务 ID 的老 bug（300 秒缓存从未命中，改为剔除 ID + 回包换 ID，实测 522ms → 1ms）；新增只读体检脚本 <code>check-proxy.ps1</code>（配置结构 + mihomo -t + 运行态 + 连通 + DNS 五项）；全节点扫描 32/34 可用（CF-07、CF-13 已死，均不在自动组）</td></tr>
       </table>
       <div class="note">配置本体与脚本在私有仓库 <code>chrisehsing91/proxy-configs</code>，本页只放方法论，不含节点密钥。</div>
     </div>
