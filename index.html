@@ -92,7 +92,10 @@
         <tr><td>CFP-25</td><td class="num">104.25.0.1</td><td class="num">50% 丢包 / 207ms</td><td><span class="tag t-warn">降级时隐现</span></td></tr>
         <tr><td>CFP-21</td><td class="num">104.21.64.1</td><td class="num">0% 丢包 / 224ms</td><td><span class="tag t-ok">备选</span></td></tr>
         <tr><td>CFP-19X</td><td class="num">104.19.133.229</td><td class="num">25% 丢包 / 278ms</td><td><span class="tag t-warn">备用</span></td></tr>
+        <tr><td>CF-TYO-1</td><td class="num">172.64.229.18</td><td class="num">105ms / 单流 2.0–3.5 MB/s</td><td><span class="tag t-ok">在用（网页+视频）</span></td></tr>
+        <tr><td>CF-TYO-2</td><td class="num">172.64.229.243</td><td class="num">209ms / 单流 0.5–3.6 MB/s</td><td><span class="tag t-warn">第二顺位</span></td></tr>
       </table>
+      <div class="note">东京两个节点是同一 worker 的两个入口：<b>东京一延迟低约 100ms、单流更稳</b>，东京二 4 线程吞吐更好但单连接会被压到 0.5 MB/s。视频组默认东京一，东京二留作自动顶上。</div>
       <div class="note">丢包比延迟更致命：50% 丢包的那批，单流速度会塌到 1Mbps 以下。<code>CF-SIN-01..08</code> 整批 SSL 失败，已弃用。</div>
     </div>
   </section>
@@ -105,6 +108,12 @@
         <li>并发口径：多流必须**独立进程**，同进程多线程会互相抢同一个 TCP 连接池，数字失真。</li>
         <li>延迟口径：<code>ping.exe -n 50 -w 800</code>，看丢包率，不只看平均值。</li>
         <li>目标：1080p 稳定，不看 4K；周末双开 1080p 是有意压测，不是需要降画质的信号。</li>
+        <li><b>稳态判据（2026-12-03 起）</b>：以 YouTube「stats for nerds」的 Connection Speed + Buffer Health 为准，它是整段播放的滑动平均、天然含多连接；<b>8MB 单流短测只作参考</b>——TTFB 常占 1.5–5 秒，占比太大会系统性低估（曾把 25–45 Mbps 测成 6–10 Mbps）。</li>
+        <li><b>突发 ≠ 上限</b>：8K 换源/填缓冲瞬间能冲到 60 Mbps（两路聚合 87 Mbps），十几秒后回落到码率水平（单路 34–36 Mbps）。判断天花板只看稳态，别拿峰值当结论。</li>
+        <li><b>识别免费 worker 的按连接限速</b>：单流 0.5 MB/s、4 线程 2.4 MB/s 这种「单流低、多流高」，是限速特征，不是路径问题；反之单流高、多流低说明限速点在别处。同一节点 20 分钟内能从 4.24 MB/s 掉到 0.5 MB/s，排名不可当真。</li>
+        <li><b>改默认节点的完整动作</b>：① 改 <code>D:\Programs\v2rayN\proxy\cffree-best.yaml</code>；② 复制到 <code>bin\mihomo\</code>（热重载只认该目录，直接指 proxy 那份会报 400 path is not subpath）；③ <code>PUT /proxies/&lt;组名&gt;</code> 显式选一次——<code>cache.db</code> 缓存的选择优先于配置顺序，只改文件不生效。</li>
+        <li><b>两份 yaml 会漂移</b>：主实例实际加载 <code>proxy\</code> 那份，热重载只能读 <code>bin\</code> 那份，改完必须同步，否则「改了没反应」。</li>
+        <li><b>卡顿先分清解码还是带宽</b>：缓冲健康（&gt;5s）+ 掉帧率高 = 解码扛不住（8K AV1 用软解必掉帧）；缓冲在掉 = 带宽不够。两者处理方式完全不同。</li>
       </ul>
     </div>
     <div class="card">
@@ -195,6 +204,9 @@ pwsh -File D:\Programs\v2rayN\proxy\leak-check.ps1</pre>
 <tr><td class="num">2026-12-01 20:35</td><td>概念速查页新增第十三节「策略组」：六种规则写法、五种组类型与 url-test 四参数（含 tolerance）、REJECT vs REJECT-IMG；第十二节补 CF 额度细节（10 万/日、Pages Functions 计入、error 1027、更新不清空优选）</td></tr>
 <tr><td class="num">2026-12-01 20:15</td><td>概念速查页新增第十二节「自家 CF 节点的三条硬规矩」：公用默认标识会被判滥用、默认域国内打不开须绑自定义域、别对免费节点大量打流；并写入节点集体挂掉的三步归因顺序</td></tr>
 <tr><td class="num">2026-12-01 20:05</td><td>概念速查页 TUN 节补写四类漏网盲区（UWP 回环限制 / 命令行环境变量 / 后台下载器 / UDP）与三个坑（权限、误伤局域网、整机断网）</td></tr>
+<tr><td class="num">2026-12-03 12:20</td><td>DNS 第二处泄露修复：桥改为「国内白名单」分流，境外域名不再回落阿里/腾讯 UDP（fail-closed）；edns 出口复测为 Cloudflare，国内站仍本地边缘</td></tr>
+<tr><td class="num">2026-12-03 12:40</td><td>每日测速任务修正：触发时间 13:30→11:40（原比汇报早一小时导致永远读旧文件）；入口脚本加运行日志与完成标记；清理扩到 7896+9096 并校验 PID 归属；优选步骤摘出为桌面「重新优选」手动开关</td></tr>
+<tr><td class="num">2026-12-03 13:40</td><td>测速口径重写：以 stats for nerds 为稳态判据、8MB 短测降级为参考；补「突发≠上限」「按连接限速识别」「改默认节点三步」「两份 yaml 漂移」「解码卡 vs 带宽卡」；节点结论改为东京一在用、东京二第二顺位</td></tr>
       </table>
       <div class="note">配置本体与脚本在私有仓库 <code>chrisehsing91/proxy-configs</code>，本页只放方法论，不含节点密钥。</div>
     </div>
