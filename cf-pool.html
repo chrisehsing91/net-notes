@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CF 免费节点调优笔记 · chrisehsing91</title>
+<style>
+  :root{
+    --bg:#0e1117; --card:#161b22; --line:#232a33; --fg:#e6edf3; --dim:#9aa7b4;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    padding:20px 16px 64px}
+  .wrap{max-width:760px;margin:0 auto}
+  h1{font-size:22px;margin:8px 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+  nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+  nav a{color:var(--accent);text-decoration:none;font-size:13px;
+    border:1px solid var(--line);background:var(--card);padding:6px 10px;border-radius:8px}
+  section{margin:26px 0}
+  h2{font-size:17px;margin:0 0 10px;padding-left:10px;border-left:3px solid var(--accent)}
+  h3{font-size:15px;margin:16px 0 6px;color:var(--accent)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+  .kv b{color:var(--dim);font-weight:500;white-space:nowrap}
+  code{background:#0b0f14;border:1px solid var(--line);border-radius:6px;
+    padding:2px 6px;font-size:13px;font-family:ui-monospace,Consolas,monospace;
+    word-break:break-all}
+  pre{background:#0b0f14;border:1px solid var(--line);border-radius:10px;padding:12px;
+    overflow:auto;font-size:13px;font-family:ui-monospace,Consolas,monospace;line-height:1.6}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+  th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}
+  th{color:var(--dim);font-weight:500;font-size:13px}
+  td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid}
+  .t-ok{color:var(--ok);border-color:#1f4d2e;background:#12261a}
+  .t-warn{color:var(--warn);border-color:#4a3a12;background:#261f0d}
+  .t-bad{color:var(--bad);border-color:#5c1f1c;background:#26110f}
+  ul,ol{padding-left:22px;margin:8px 0}
+  li{margin:5px 0}
+  .note{color:var(--dim);font-size:13px;margin-top:8px}
+  .big{font-size:20px;font-weight:600;color:var(--ok)}
+  footer{margin-top:40px;color:var(--dim);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>CF 免费节点调优笔记</h1>
+  <div class="sub">免费 Cloudflare 节点能跑多快 · 卡在哪里 · 怎么选 · 实测于 2026-12-05</div>
+
+  <nav>
+    <a href="./index.html">返回手册</a>
+    <a href="#core">核心结论</a>
+    <a href="#law">三条规律</a>
+    <a href="#bench">测速口径</a>
+    <a href="#data">实测数据</a>
+    <a href="#rule">配置原则</a>
+    <a href="#debug">排障步骤</a>
+  </nav>
+
+  <section id="core">
+    <h2>核心结论</h2>
+    <div class="card">
+      <p>免费 CF 节点的带宽从来不是瓶颈，<b>单条 TCP 连接才是</b>。</p>
+      <p>同一个节点，单流 0.40 MB/s，8 线程能到 <span class="big">16.63 MB/s（133 Mbps）</span>，差 40 倍。</p>
+      <p class="note">所以「节点只有 2 Mbps」这种判断，几乎都是拿单线程测出来的假象。判断节点好坏必须看多线程。</p>
+    </div>
+  </section>
+
+  <section id="law">
+    <h2>三条规律</h2>
+
+    <h3>1. 单流上限由 RTT 决定，不由带宽决定</h3>
+    <div class="card">
+      <p>单连接吞吐 ≈ 窗口 ÷ 往返时间。延迟从 61ms 涨到 312ms，单流就从 22 MB/s 掉到 0.49 MB/s，同一个 IP、同一份配置，什么都没动。</p>
+      <p class="note">遇到单流突然变慢，先看延迟有没有暴涨，再看带宽。延迟涨说明 CF 把路由甩远了。</p>
+    </div>
+
+    <h3>2. 同一个 worker 的不同 IP，能差 8 倍</h3>
+    <div class="card">
+      <p>CF-TYO-1（172.64.229.18）和 CF-TYO-2（172.64.229.243）共用同一个 worker 域名和凭证，只是入口 IP 不同。</p>
+      <p>2026-12-05 当天：CF-TYO-1 单流跌到 0.38 MB/s，CF-TYO-2 还有 2.55 MB/s。</p>
+      <p class="note">「里程碑节点很稳」这个印象，往往只对其中某个 IP 成立。IP 变了要重测，不能沿用旧结论。</p>
+    </div>
+
+    <h3>3. load-balance 只适合同质量的节点</h3>
+    <div class="card">
+      <p>用 CF-TYO-1 + CF-TYO-2 两节点轮询，YouTube 稳定在 <b>48.7 Mbps</b>、缓冲 82 秒。</p>
+      <p>混入 CF-21 和 CFX-1980A 变成三节点后，<b>掉到 7.5 Mbps</b>。原因：round-robin 按顺序分配，不看质量，慢节点分到最多连接。</p>
+      <table>
+        <tr><th>节点</th><th>连接数</th><th>实际吞吐</th><th>延迟</th></tr>
+        <tr><td>CFX-1980A</td><td class="num">4</td><td class="num">扛 32MB</td><td class="num">1218ms</td></tr>
+        <tr><td>CF-21</td><td class="num">2</td><td class="num">0MB 空转</td><td class="num">222ms</td></tr>
+        <tr><td>CF-TYO-2</td><td class="num">1</td><td class="num">最快</td><td class="num">108ms</td></tr>
+      </table>
+      <p class="note">扩节点只在同一个 worker 的 IP 之间扩，跨 worker 混组必然被拖累。</p>
+    </div>
+  </section>
+
+  <section id="bench">
+    <h2>测速口径</h2>
+    <div class="card">
+      <p>换任何节点都要用同一套口径，否则数字没法对比。</p>
+      <pre># 单流 10MB
+curl --proxy http://127.0.0.1:7890 --ssl-no-revoke \
+     -o NUL -w "%{speed_download}" \
+     https://proof.ovh.net/files/10Mb.dat
+
+# 多线程：并行 8 份，各自加 --range 0-10485759
+
+# 固定节点再测，测前测后核对 now
+PUT http://127.0.0.1:9090/proxies/MAIN
+{"name":"CF-TYO-2"}</pre>
+      <p class="note">本机 curl 是 Schannel 后端，HTTPS 必须带 <code>--ssl-no-revoke</code>，否则 exit 35。</p>
+    </div>
+  </section>
+
+  <section id="data">
+    <h2>实测数据（2026-12-05）</h2>
+
+    <h3>单流对比</h3>
+    <table>
+      <tr><th>节点</th><th>单流 MB/s</th><th>折算</th></tr>
+      <tr><td>CF-TYO-2</td><td class="num">2.55</td><td class="num">20.4 Mbps</td></tr>
+      <tr><td>CF-21</td><td class="num">1.07</td><td class="num">8.6 Mbps</td></tr>
+      <tr><td>CFX-1980A</td><td class="num">0.87</td><td class="num">7.0 Mbps</td></tr>
+      <tr><td>CF-01</td><td class="num">0.64</td><td class="num">5.2 Mbps</td></tr>
+      <tr><td>CF-TYO-1</td><td class="num">0.38</td><td class="num">3.0 Mbps</td></tr>
+    </table>
+
+    <h3>CF-TYO-2 多线程叠加</h3>
+    <table>
+      <tr><th>线程数</th><th>合计</th><th>折算</th></tr>
+      <tr><td>1</td><td class="num">0.40 MB/s</td><td class="num">3.2 Mbps</td></tr>
+      <tr><td>4</td><td class="num">4.67 MB/s</td><td class="num">37.4 Mbps</td></tr>
+      <tr><td>8</td><td class="num">16.63 MB/s</td><td class="num">133 Mbps</td></tr>
+    </table>
+
+    <h3>链路质量</h3>
+    <div class="card kv">
+      <b>TCP 重传率</b><span>0.076%（15001 / 19650691）</span>
+      <b>网卡链路</b><span>1 Gbps</span>
+      <b>本机 CPU</b><span>约 10%，不是瓶颈</span>
+      <b>豆包进程流量</b><span>约 2 Mbps，占线路能力 1.5%</span>
+    </div>
+
+    <h3>下游实际表现</h3>
+    <table>
+      <tr><th>场景</th><th>连接速度</th><th>缓冲</th></tr>
+      <tr><td>1080p 稳态</td><td class="num">20~49 Mbps</td><td class="num">80~120 秒</td></tr>
+      <tr><td>4K 60fps</td><td class="num">瞬时 195~458 Mbps</td><td class="num">5~10 秒</td></tr>
+    </table>
+    <p class="note">4K 60fps 在这条线上属于临界运行，缓冲常年在 8 秒上下，会持续轻微掉帧。4K 30fps 码率减半，能稳。</p>
+  </section>
+
+  <section id="rule">
+    <h2>配置原则</h2>
+    <div class="card">
+      <ol>
+        <li>普通网页（MAIN）用 fallback 锁一个实测最快的节点，后面挂 3~4 个备用，别用 url-test 天天漂。</li>
+        <li>视频（YTV）用 load-balance，但只在同一个 worker 的两个 IP 之间轮询。</li>
+        <li>健康检查间隔 60 秒，lazy 关掉，否则后台组不主动测、卡在死节点上。</li>
+        <li>store-selected 如果开着，手动选的节点会被记住，重启后仍然走它，排查时容易误判。</li>
+        <li>任何改动先备份，改完两份配置要校验 SHA256 一致（bin 和 proxy 两份）。</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="debug">
+    <h2>排障步骤</h2>
+    <div class="card">
+      <ol>
+        <li><b>先分清是谁的问题</b>：直连国内站点测一次，代理测一次。国内也慢是宽带，只有代理慢是线路。</li>
+        <li><b>看延迟</b>：<code>/proxies/节点名/delay?url=...</code>，延迟突然涨到 200ms 以上说明路由被甩远。</li>
+        <li><b>看单流</b>：单流掉到 0.5 以下但延迟正常，是 CF 对单连接限速。</li>
+        <li><b>看多线程</b>：8 线程能到 50 Mbps 以上，说明线路没坏，只是单连接窄。</li>
+        <li><b>看连接分布</b>：<code>/connections</code> 按 host 过滤，看是不是有节点 0 字节空转。</li>
+        <li><b>看重传</b>：<code>netstat -s</code>，重传率低于 1% 都算健康，链路没毛病就别动 TCP 参数。</li>
+      </ol>
+      <p class="note">本机接收窗口自动调优被组策略锁死在 normal，改不了；拥塞算法是 CUBIC，可换 CTCP 但需要管理员权限。</p>
+    </div>
+  </section>
+
+  <footer>
+    实测环境：i3-12100 / 16G / Win10 19045 / 广东电信 PPPoE / mihomo 1.19.29<br>
+    数据日期 2026-12-05 · 所有数值均可复现
+  </footer>
+
+</div>
+</body>
+</html>
