@@ -57,6 +57,7 @@
     <a href="#law">三条规律</a>
     <a href="#bench">测速口径</a>
     <a href="#data">实测数据</a>
+    <a href="#pit">口径陷阱</a>
     <a href="#rule">配置原则</a>
     <a href="#debug">排障步骤</a>
   </nav>
@@ -154,6 +155,29 @@ PUT http://127.0.0.1:9090/proxies/MAIN
       <tr><td>4K 60fps</td><td class="num">瞬时 195~458 Mbps</td><td class="num">5~10 秒</td></tr>
     </table>
     <p class="note">4K 60fps 在这条线上属于临界运行，缓冲常年在 8 秒上下，会持续轻微掉帧。4K 30fps 码率减半，能稳。</p>
+  </section>
+
+  <section id="pit">
+    <h2>三个口径陷阱</h2>
+
+    <h3>fallback 选中之后不会自己回切</h3>
+    <div class="card">
+      <p>fallback 只在当前节点<b>失败</b>时才换下一个。首位节点恢复了也不会切回去，结果长期挂在次优节点上。</p>
+      <p>2026-12-05 15:40 实测：MAIN 卡在 CFX-1980A（213ms），而排在第一位的 CF-TYO-1 只要 80ms、8 线程 157 Mbps，却一直没被选中。</p>
+      <p>排查第一步就查 <code>/proxies/MAIN</code> 的 <code>now</code> 是不是首位成员，不是就用 PUT 手动选回去，再等两个探测周期确认不漂。</p>
+    </div>
+
+    <h3>bridge.log 没有日期，跨天会串</h3>
+    <div class="card">
+      <p>日志只有 <code>HH:MM:SS</code>，而且是追加写。直接按"最近 3 小时"过滤，会把昨天 22 点的故障算进今天。</p>
+      <p>正确做法：先找最后一条 <code>listening ...</code> 标记，从那一行往后切，那才是本次运行的起点。今天就是这样才发现：本次运行 14 条失败全在 12:22–14:56 的启动和切节点窗口，15:00 之后零失败。</p>
+    </div>
+
+    <h3>Worker 的出口 IP 和入口 IP 没关系</h3>
+    <div class="card">
+      <p>CF-TYO-1 和 CF-TYO-2 入口是两个不同 IP，出口却是同一个 <code>38.34.15.101</code>，colo=LAX。</p>
+      <p>所以"换节点"换的是本地到 CF 边缘那一段，落地在哪由 CF 调度决定，免费版改不了。入口延迟低、8 线程能叠加，就是能拿到的最好结果。</p>
+    </div>
   </section>
 
   <section id="rule">
