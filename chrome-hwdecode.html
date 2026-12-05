@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chrome 硬件加速排查 · chrisehsing91</title>
+<style>
+  :root{
+    --bg:#0e1117; --card:#161b22; --line:#232a33; --fg:#e6edf3; --dim:#9aa7b4;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    padding:20px 16px 64px}
+  .wrap{max-width:760px;margin:0 auto}
+  h1{font-size:22px;margin:8px 0 4px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+  nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+  nav a{color:var(--accent);text-decoration:none;font-size:13px;
+    border:1px solid var(--line);background:var(--card);padding:6px 10px;border-radius:8px}
+  section{margin:26px 0}
+  h2{font-size:17px;margin:0 0 10px;padding-left:10px;border-left:3px solid var(--accent)}
+  h3{font-size:15px;margin:14px 0 6px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+  .kv b{color:var(--dim);font-weight:500;white-space:nowrap}
+  code{background:#0b0f14;border:1px solid var(--line);border-radius:6px;
+    padding:2px 6px;font-size:13px;font-family:ui-monospace,Consolas,monospace;
+    word-break:break-all}
+  pre{background:#0b0f14;border:1px solid var(--line);border-radius:10px;padding:12px;
+    overflow:auto;font-size:13px;font-family:ui-monospace,Consolas,monospace;line-height:1.6}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+  th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left}
+  th{color:var(--dim);font-weight:500;font-size:13px}
+  td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid}
+  .t-ok{color:var(--ok);border-color:#1f4d2e;background:#12261a}
+  .t-warn{color:var(--warn);border-color:#4a3a12;background:#261f0d}
+  .t-bad{color:var(--bad);border-color:#5c1f1c;background:#26110f}
+  ul,ol{padding-left:22px;margin:8px 0}
+  li{margin:5px 0}
+  .note{color:var(--dim);font-size:13px;margin-top:8px}
+  footer{margin-top:40px;color:var(--dim);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Chrome 硬件加速排查</h1>
+  <div class="sub">4K60 双开掉帧的真凶不是线路 · i3-12100 / UHD 730 / Win10 19045 · 记录于 2026-12-05</div>
+
+  <nav>
+    <a href="./index.html">← 返回手册</a>
+    <a href="#symptom">现象</a>
+    <a href="#gpu">三步定位</a>
+    <a href="#root">根因</a>
+    <a href="#fix">修复</a>
+    <a href="#result">效果</a>
+    <a href="#exclude">排除项</a>
+    <a href="#verify">怎么验</a>
+    <a href="#hw">硬解能力实测</a>
+  </nav>
+
+  <section id="symptom">
+    <h2>一、现象：卡顿同时具备三个特征</h2>
+    <div class="card">
+      <ul>
+        <li><b>Connection Speed 很高</b>：4K60 单窗 250–400 Mbps，两个窗口加起来远超码率需求（4K60 实际只要 15–20 Mbps）</li>
+        <li><b>Buffer Health 正常</b>：5–12 秒，带宽没在掉</li>
+        <li><b>掉帧持续爬升</b>：4K60 每秒丢 2–6 帧，1080p30 窗口却接近 0</li>
+      </ul>
+      <div class="note">「缓冲健康 + 掉帧高」= 本机解码/呈现扛不住，跟代理节点无关。这一步先分清，否则会在节点上白折腾。</div>
+    </div>
+  </section>
+
+  <section id="gpu">
+    <h2>二、三步定位，只看 chrome://gpu 的三行</h2>
+    <div class="card">
+      <p>地址栏输入 <code>chrome://gpu</code>（<b>不要</b>用命令行参数打开，Chrome 会拦截 <code>chrome://</code> 参数并只开一个新标签页）。</p>
+      <table>
+        <tr><th>看哪里</th><th>健康</th><th>出问题</th></tr>
+        <tr><td>Graphics Feature Status → Video Decode</td><td><span class="tag t-ok">Hardware accelerated</span></td><td><span class="tag t-bad">Software only. Hardware acceleration disabled</span></td></tr>
+        <tr><td>Driver Information → GL_RENDERER</td><td>Intel(R) UHD Graphics 730</td><td><code>ANGLE (Microsoft, Microsoft Basic Render Driver …)</code></td></tr>
+        <tr><td>Version Information → Command Line</td><td>无 warp 字样</td><td><code>--use-angle=d3d11-warp-webgl</code></td></tr>
+      </table>
+      <div class="note"><b>Microsoft Basic Render Driver</b> 是微软的软件光栅器 WARP，名字里带 D3D11 但一点 GPU 都不用。看到它就等于判死刑：解码、合成、光栅全部落到 CPU。</div>
+      <div class="note">同一页里如果 <code>Compositing</code>、<code>Rasterization</code>、<code>Canvas</code>、<code>WebGL</code> 全是 Software only，就是<b>全局关掉硬件加速</b>，不是单个编解码器的问题。</div>
+    </div>
+  </section>
+
+  <section id="root">
+    <h2>三、根因：一个布尔值，在 Local State 里</h2>
+    <div class="card">
+      <p>对应界面是 <code>chrome://settings/system</code> → 「使用硬件加速模式（如果可用）」，但它<b>不在</b> <code>Default\Preferences</code> 里，而是存在用户目录根部的 <code>Local State</code>：</p>
+<pre>"hardware_acceleration_mode": {"enabled": false},
+"hardware_acceleration_mode_previous": false</pre>
+      <div class="note">这两个键是 <b>user-data-dir 级</b>的，所以同机器同版本 Chrome、换一个全新配置就是 <code>Hardware accelerated</code> —— 这条对照实验是判定「本机驱动没问题、是配置被关」的关键证据。</div>
+    </div>
+  </section>
+
+  <section id="fix">
+    <h2>四、修复：只改这一处，别整份重置</h2>
+    <div class="card">
+      <h3>步骤</h3>
+      <ol>
+        <li>完全退出 Chrome（关窗口不够，托盘/后台进程也要清）</li>
+        <li>备份 <code>Local State</code></li>
+        <li>把两个 <code>false</code> 改成 <code>true</code></li>
+        <li>校验 JSON 仍然合法，再启动 Chrome</li>
+      </ol>
+<pre>$p = "$env:LOCALAPPDATA\Google\Chrome\User Data\Local State"
+Get-Process chrome | Stop-Process -Force
+Copy-Item $p "$p.bak-$(Get-Date -f yyyyMMdd-HHmm)" -Force
+$raw = Get-Content $p -Raw
+$raw = $raw -replace '"hardware_acceleration_mode":\{"enabled":false\}','"hardware_acceleration_mode":{"enabled":true}'
+$raw = $raw -replace '"hardware_acceleration_mode_previous":false','"hardware_acceleration_mode_previous":true'
+[System.IO.File]::WriteAllText($p, $raw, (New-Object System.Text.UTF8Encoding($false)))
+(Get-Content $p -Raw | ConvertFrom-Json).hardware_acceleration_mode   # 应输出 enabled=True</pre>
+      <div class="note"><b>为什么不能直接删/重建 Local State</b>：里面的 <code>os_crypt</code> 是 cookie 与密码库的加密密钥。整份重置等于换钥匙，所有已保存的登录态和密码立即失效。只做定点字符串替换，这个键一个字节都不动。</div>
+      <div class="note">也可以直接在设置界面点开关，效果一样；命令行的价值是可以在没有界面/远程的场景下修。</div>
+    </div>
+  </section>
+
+  <section id="result">
+    <h2>五、效果（同机、同两个 4K60 窗口）</h2>
+    <div class="card">
+      <table>
+        <tr><th>指标</th><th>修复前</th><th>修复后</th></tr>
+        <tr><td>GPU VideoDecode</td><td class="num">0%</td><td class="num">27.8%</td></tr>
+        <tr><td>GPU 3D</td><td class="num">9%（WARP）</td><td class="num">16.2%</td></tr>
+        <tr><td>Chrome 合计 CPU</td><td class="num">290–339%</td><td class="num">45%</td></tr>
+        <tr><td>整机 CPU</td><td class="num">48%</td><td class="num">15%</td></tr>
+        <tr><td>4K60 双开掉帧</td><td class="num">每秒 2–6 帧</td><td class="num">48 秒内 0 帧</td></tr>
+      </table>
+      <div class="note">CPU 降了约 6–7 倍，核显解码引擎还有七成闲置 —— 原来以为是性能上限，其实是一个开关的事。</div>
+    </div>
+  </section>
+
+  <section id="exclude">
+    <h2>六、试过但无效的（省得下次重走）</h2>
+    <div class="card">
+      <table>
+        <tr><th>尝试</th><th>结果</th></tr>
+        <tr><td>重启 Chrome</td><td><span class="tag t-bad">无效</span> 重启后仍带 <code>--use-angle=d3d11-warp-webgl</code></td></tr>
+        <tr><td><code>--ignore-gpu-blocklist</code> 启动</td><td><span class="tag t-bad">无效</span> 依旧全项 Software only，不是黑名单问题</td></tr>
+        <tr><td>删 <code>GPUCache</code> / <code>DawnCache</code> / <code>ShaderCache</code></td><td><span class="tag t-bad">无效</span> 缓存是可再生的，跟这个开关无关</td></tr>
+        <tr><td>查显卡驱动</td><td><span class="tag t-ok">健康</span> UHD 730 状态 OK、DDI 12、Feature Level 12_1</td></tr>
+        <tr><td>怀疑向日葵虚拟显示器（OrayIddDriver）</td><td><span class="tag t-warn">误判</span> 时间上巧合，实际无关</td></tr>
+        <tr><td>查 Chrome 策略</td><td><span class="tag t-ok">无</span> 注册表里只有 QUIC/DoH/WebRTC 三组，没有 HardwareAccelerationModeEnabled</td></tr>
+      </table>
+      <div class="note">反面证据是决定性的：<b>全新 user-data-dir 的 Chrome 打开就是 Hardware accelerated</b>。同机器、同版本、同驱动 —— 那问题只能在「这份配置」里。</div>
+    </div>
+  </section>
+
+  <section id="verify">
+    <h2>七、怎么验：只看增量，别看累计比例</h2>
+    <div class="card">
+      <p>YouTube 的 <code>stats for nerds</code> 里那行「N dropped of M」是从<b>页面加载那一刻</b>累计的。恢复会话、切码率、重新缓冲那几十秒的抖动全在里面，比例会一直偏高且永远不回落。</p>
+      <p>正确做法是隔一段时间采两次，算差值：</p>
+<pre>17:56:05  左 53 / 6843      右 3 / 2943
+17:56:54  左 53 / 9725      右 3 / 5827
+差值      左 +0 / +2882     右 +0 / +2884    → 48 秒零掉帧</pre>
+      <div class="note">系统侧对应计数器：<code>\GPU Engine(*engtype_VideoDecode)\Utilization Percentage</code>。修好前恒为 0%（因为 GPU 根本没参与），修好后 4K60 双开在 25–30%。</div>
+      <div class="note">另一个坑：<code>SendKeys</code> 往地址栏打 <code>chrome://gpu</code> 时，中文输入法会把 <code>//</code> 吃成全角字符，结果变成一次搜索。用剪贴板粘贴（<code>Set-Clipboard</code> + <code>Ctrl+V</code>）绕开。</div>
+    </div>
+  </section>
+
+  <section id="hw">
+    <h2>八、附：这台机器到底能不能硬解</h2>
+    <div class="card">
+      <p>造一段 2560×1440@60 的 VP9 样片（1800 帧 = 30 秒内容），三种路径各跑一遍：</p>
+      <table>
+        <tr><th>路径</th><th>墙钟</th><th>帧率</th><th>CPU 时间</th></tr>
+        <tr><td>软解（native vp9）</td><td class="num">4.87s</td><td class="num">370 fps</td><td class="num">14.7s</td></tr>
+        <tr><td>D3D11VA 硬解</td><td class="num">8.76s</td><td class="num">206 fps</td><td class="num"><b>1.73s</b></td></tr>
+        <tr><td>QSV（vp9_qsv）</td><td class="num">9.29s</td><td class="num">194 fps</td><td class="num">28.6s</td></tr>
+      </table>
+      <ul>
+        <li>硬解 <b>CPU 只要软解的 1/8.5</b>，说明 UHD 730 的 VP9 解码器可用</li>
+        <li>软解单条 1440p60 只需 0.49 核、能跑 370fps（6 倍余量）—— 所以「软解能力不够」这个理由本身也不成立</li>
+        <li>QSV 那条 CPU 反而更高：数据要回读到系统内存，不适合这种「解完就显示」的场景</li>
+        <li>AV1 是另一回事：Xe-LP 没有 AV1 硬解，AV1 只能软解，但 1080p30 软解实测 0 掉帧，够用</li>
+      </ul>
+      <div class="note">结论排序：<b>先确认硬件加速开关</b> → 再看具体编解码器是否支持 → 最后才考虑降分辨率。</div>
+    </div>
+  </section>
+
+  <footer>
+    chrisehsing91 · 记录于 2026-12-05 · 数据均为本机实测
+  </footer>
+</div>
+</body>
+</html>
