@@ -60,6 +60,7 @@
     <a href="#log">更新日志</a>
     <a href="./basics.html">概念速查</a>
     <a href="./cf-pool.html">CF 调优</a>
+    <a href="./chrome-hwdecode.html">Chrome 硬解</a>
   </nav>
 
   <section id="live">
@@ -97,7 +98,7 @@
         <tr><td>CF-TYO-2</td><td class="num">172.64.229.243</td><td class="num">159–231ms / 4线程 44.5 Mbps / 单流 0.67 MB/s</td><td><span class="tag t-warn">第二顺位</span></td></tr>
         <tr><td>CF-14</td><td class="num">162.159.237.182</td><td class="num">163ms / 4线程 19.5 Mbps</td><td><span class="tag t-warn">仅兜底</span></td></tr>
       </table>
-      <div class="note">东京两个节点是同一 worker 的两个入口：<b>东京一延迟低约 100ms、单流更稳</b>，东京二 4 线程吞吐更好但单连接会被压到 0.5 MB/s。视频组默认东京一，东京二留作自动顶上。</div>
+      <div class="note"><b>2026-12-05 更新</b>：两个东京入口其实是<b>同一个 worker 的两条入口</b>，出口完全一样（<code>colo=LAX</code>、<code>38.34.15.101</code>），「哪个更好」取决于用什么指标：握手 RTT 东京一 67ms / 东京二 72ms，但 200KB 下载完成时间反过来（348ms vs 287ms），单流 50MB 两边都是 46–47 Mbps。所以 <code>MAIN</code> 由 <code>fallback</code> 改为 <code>url-test</code>，探针换成 <code>https://speed.cloudflare.com/__down?bytes=200000</code>（按下载完成时间排序，不再只测 RTT），<code>interval 300</code>、<code>tolerance 80</code>，运行态自选 CF-TYO-2。改的原因：fallback 只会降级、不会回切，选中次优节点后会长期卡住。</div>
       <div class="note"><b>2026-12-03 15:00 分组扁平化</b>：<code>PROXY</code> 原来是 url-test 里再套 <code>CFPIL</code>（组套组），实际走了三层链、健康检查翻倍，还出现过选中 1062ms 节点的情况。现在 <code>PROXY</code> 只放 8 个扁平成员（东京一/东京二/CF-14/CFP-162/CF-02/CF-03/CF-01/CFP-19X），并且<b>从 url-test 改成 fallback</b>：东京一固定第一顺位，只有健康检查失败才顺延。原因是 url-test 会因一次抖动把流量切到实测只有 19.5 Mbps 的 CF-14，而东京一有 54.8 Mbps。死节点（<code>CF-22/23</code> 是 IPv6 地址，但 <code>ipv6: false</code> 永不成立；<code>CF-SIN-01..08</code> 已 403）全部清出。</div>
       <div class="note">丢包比延迟更致命：50% 丢包的那批，单流速度会塌到 1Mbps 以下。<code>CF-SIN-01..08</code> 整批 SSL 失败，已弃用。</div>
     </div>
@@ -221,6 +222,7 @@ pwsh -File D:\Programs\v2rayN\proxy\leak-check.ps1</pre>
 <tr><td class="num">2026-12-03 14:25</td><td>全量泄露复检通过（系统 DNS 仅 127.0.0.1、库 53 单实例、境外零回落、无全局 IPv6、WebRTC/QUIC 封禁、无应用直连）；修三处非泄露缺陷：桥连接池加 20 秒空闲超时、IPv6 DNS 占位改 <code>::1</code>、Chrome DoH 由 <code>secure</code> 改 <code>off</code></td></tr>
 <tr><td class="num">2026-12-03 15:10</td><td>分组扁平化与死节点清理（PROXY 去嵌套、8 个扁平成员、改 fallback 锁定东京一；清 IPv6 与 SIN 段）；补 YouTube 分流域名；踩坑清单加两条（顶层键写坏仍 204、组套组测速失真）；实测东京一 65–70ms / 4线程 54.8 Mbps / 单流 4.03 MB/s</td></tr>
 <tr><td class="num">2026-12-03 15:20</td><td>修 DNS 桥缓存 key 含事务 ID 的老 bug（300 秒缓存从未命中，改为剔除 ID + 回包换 ID，实测 522ms → 1ms）；新增只读体检脚本 <code>check-proxy.ps1</code>（配置结构 + mihomo -t + 运行态 + 连通 + DNS 五项）；全节点扫描 32/34 可用（CF-07、CF-13 已死，均不在自动组）</td></tr>
+<tr><td class="num">2026-12-05 17:40</td><td>新增「Chrome 硬解」页：4K60 双开掉帧根因是 <code>Local State</code> 里 <code>hardware_acceleration_mode.enabled=false</code>（硬件加速被关），修复后 Chrome CPU 290%→45%、整机 48%→15%、48 秒零掉帧；含三步判定法、定点修改脚本、为什么不整份重置 Local State；同时 <code>MAIN</code> 改 url-test（200KB 下载计时）</td></tr>
       </table>
       <div class="note">配置本体与脚本在私有仓库 <code>chrisehsing91/proxy-configs</code>，本页只放方法论，不含节点密钥。</div>
     </div>
