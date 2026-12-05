@@ -222,6 +222,7 @@ pwsh -File D:\Programs\v2rayN\proxy\leak-check.ps1</pre>
 <tr><td class="num">2026-12-03 14:25</td><td>全量泄露复检通过（系统 DNS 仅 127.0.0.1、库 53 单实例、境外零回落、无全局 IPv6、WebRTC/QUIC 封禁、无应用直连）；修三处非泄露缺陷：桥连接池加 20 秒空闲超时、IPv6 DNS 占位改 <code>::1</code>、Chrome DoH 由 <code>secure</code> 改 <code>off</code></td></tr>
 <tr><td class="num">2026-12-03 15:10</td><td>分组扁平化与死节点清理（PROXY 去嵌套、8 个扁平成员、改 fallback 锁定东京一；清 IPv6 与 SIN 段）；补 YouTube 分流域名；踩坑清单加两条（顶层键写坏仍 204、组套组测速失真）；实测东京一 65–70ms / 4线程 54.8 Mbps / 单流 4.03 MB/s</td></tr>
 <tr><td class="num">2026-12-03 15:20</td><td>修 DNS 桥缓存 key 含事务 ID 的老 bug（300 秒缓存从未命中，改为剔除 ID + 回包换 ID，实测 522ms → 1ms）；新增只读体检脚本 <code>check-proxy.ps1</code>（配置结构 + mihomo -t + 运行态 + 连通 + DNS 五项）；全节点扫描 32/34 可用（CF-07、CF-13 已死，均不在自动组）</td></tr>
+<tr><td class="num">2026-12-05 18:25</td><td><code>YTV</code> 由 <code>load-balance</code> 收成 <code>fallback</code> 单入口（CF-TYO-2 主 / CF-TYO-1 备），改后 3 条视频连接全部落在 TYO-2；同轮量到真正的天花板：单流 20MB 只有 32 Mbps、8 线程合计 51 Mbps（免费 worker 聚合上限约 50 Mbps），而两个 4K60 实耗 40.8 Mbps（6 秒窗口，<code>/connections</code> 计），余量只剩两成。Chrome 的「连接速度 400/112 Mbps」是瞬时估算，不能当带宽看</td></tr>
 <tr><td class="num">2026-12-05 17:40</td><td>新增「Chrome 硬解」页：4K60 双开掉帧根因是 <code>Local State</code> 里 <code>hardware_acceleration_mode.enabled=false</code>（硬件加速被关），修复后 Chrome CPU 290%→45%、整机 48%→15%、48 秒零掉帧；含三步判定法、定点修改脚本、为什么不整份重置 Local State；同时 <code>MAIN</code> 改 url-test（200KB 下载计时）</td></tr>
       </table>
       <div class="note">配置本体与脚本在私有仓库 <code>chrisehsing91/proxy-configs</code>，本页只放方法论，不含节点密钥。</div>
