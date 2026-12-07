@@ -1,0 +1,32 @@
+# 免费节点订阅 - 生成 2026-12-07 14:38 来源:公开订阅池(已实测过YouTube)
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+proxies:
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F01","type":"ss","server":"202.50.253.63","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F02","type":"ss","server":"202.50.253.81","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F03","type":"ss","server":"202.50.253.36","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F04","type":"ss","server":"202.50.253.18","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F05","type":"ss","server":"202.50.253.63","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F06","type":"ss","server":"202.50.253.27","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F07","type":"ss","server":"202.50.253.27","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F08","type":"ss","server":"202.50.253.54","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F09","type":"ss","server":"202.50.253.45","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F10","type":"ss","server":"202.50.253.99","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F11","type":"ss","server":"202.50.253.72","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F12","type":"ss","server":"202.50.253.36","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F13","type":"ss","server":"202.50.253.81","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F14","type":"ss","server":"202.50.253.45","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F15","type":"ss","server":"202.50.253.72","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F16","type":"ss","server":"202.50.253.72","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F17","type":"ss","server":"202.50.253.45","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F18","type":"ss","server":"202.50.253.54","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F19","type":"ss","server":"202.50.253.18","udp":true}
+  - {"password":"ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=","cipher":"aes-256-gcm","port":19999,"name":"F20","type":"ss","server":"202.50.253.54","udp":true}
+proxy-groups:
+  - { name: AUTO, type: url-test, proxies: ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14','F15','F16','F17','F18','F19','F20'], url: 'https://www.youtube.com/generate_204', interval: 120, tolerance: 80, lazy: false }
+rules:
+  - GEOIP,CN,DIRECT
+  - MATCH,AUTO
+
